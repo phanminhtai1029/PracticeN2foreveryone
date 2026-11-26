@@ -1,0 +1,36 @@
+# Copy this file into ANY repo as .github/workflows/security-scan.yml
+# Then replace phanminhtai1029 below with the GitHub account that publishes ci-scanner.
+name: security-scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  packages: read   # lets the job pull the image if it is private
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Pin a version: the same version always runs the same tools and rules.
+      SCANNER_IMAGE: ghcr.io/phanminhtai1029/ci-scanner:v1.0.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # full history so gitleaks can scan old commits
+
+      - name: Pull scanner image
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
+          docker pull "$SCANNER_IMAGE"
+
+      # Same container, same flags as ./ci/run.sh locally: no network, read-only repo.
+      - name: Scan
+        run: docker run --rm --network none -v "$PWD:/repo:ro" "$SCANNER_IMAGE"
